@@ -17,19 +17,21 @@ jobs:
 
       - name: Extract BreadDesk project
         run: |
-          if [ ! -f BreadDesk_Team_Communication_Build.zip ]; then
-            echo "ERROR: BreadDesk ZIP file not found!"
+          ZIP_FILE="BreadDesk_Team_Communication_Build.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: ZIP file not found:"
             ls -la
             exit 1
           fi
 
-          unzip -q BreadDesk_Team_Communication_Build.zip -d /tmp/breaddesk
+          mkdir -p /tmp/breaddesk
+          unzip -q "$ZIP_FILE" -d /tmp/breaddesk
 
-          PROJECT_DIR="$(dirname "$(find /tmp/breaddesk -name settings.gradle -print -quit)")"
+          PROJECT_DIR=$(dirname "$(find /tmp/breaddesk -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
 
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: Android project folder not found!"
-            exit 1
+          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "/tmp/breaddesk" ]; then
+            PROJECT_DIR="/tmp/breaddesk"
           fi
 
           cp -a "$PROJECT_DIR"/. .
@@ -42,11 +44,23 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
+
+      - name: Accept Android SDK licences
+        run: yes | sdkmanager --licenses || true
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build BreadDesk APK
-        run: gradle assembleDebug
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug
+          else
+            echo "ERROR: Gradle wrapper not found in project."
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -54,4 +68,3 @@ jobs:
           name: BreadDesk-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
