@@ -3,6 +3,9 @@ name: Build BreadDesk APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -12,29 +15,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract BreadDesk project
+      - name: Check ZIP file
         run: |
-          ZIP_FILE="BreadDesk_Team_Communication_Build.zip"
+          echo "Checking for BreadDesk project..."
+          ls -lah
+          test -f "BreadDesk_MultiUser_Supabase_Build.zip" || {
+            echo "ERROR: BreadDesk_MultiUser_Supabase_Build.zip not found"
+            exit 1
+          }
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP file not found:"
-            ls -la
+      - name: Extract Android project
+        run: |
+          mkdir -p /tmp/breaddesk
+          unzip -q BreadDesk_MultiUser_Supabase_Build.zip -d /tmp/breaddesk
+
+          GRADLE_FILE=$(find /tmp/breaddesk -type f -name gradlew | head -n 1)
+
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "ERROR: gradlew was not found inside the ZIP"
+            find /tmp/breaddesk -maxdepth 4 -type f | head -n 100
             exit 1
           fi
 
-          mkdir -p /tmp/breaddesk
-          unzip -q "$ZIP_FILE" -d /tmp/breaddesk
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          cp -a "$PROJECT_DIR"/. "$GITHUB_WORKSPACE"/
 
-          PROJECT_DIR=$(dirname "$(find /tmp/breaddesk -name settings.gradle -o -name settings.gradle.kts | head -n 1)")
-
-          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "/tmp/breaddesk" ]; then
-            PROJECT_DIR="/tmp/breaddesk"
-          fi
-
-          cp -a "$PROJECT_DIR"/. .
+          echo "Android project extracted successfully"
+          ls -lah
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -42,25 +52,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licences
-        run: yes | sdkmanager --licenses || true
-
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager | head -n 1)
 
-      - name: Build BreadDesk APK
-        run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug
-          else
-            echo "ERROR: Gradle wrapper not found in project."
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: Android SDK manager not found"
             exit 1
           fi
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Build BreadDesk
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Find APK
+        run: |
+          find . -type f -name "*.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
