@@ -27,11 +27,11 @@ jobs:
           set -euo pipefail
           ZIP_FILE=""
           for candidate in \
-            BreadDesk_V4_Android_Project.zip \
+            BreadDesk_V4_Rebuilt.zip \
             BreadDesk_Team_Communication_Build-2.zip \
             BreadDesk_MultiUser_Supabase_Build.zip \
             BreadDesk_Team_Communication_Build.zip \
-            BreadDesk_V4_Android_Project.zip; do
+            BreadDesk_V4_Rebuilt.zip; do
             if [ -f "$candidate" ]; then
               ZIP_FILE="$candidate"
               break
