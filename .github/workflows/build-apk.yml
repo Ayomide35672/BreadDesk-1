@@ -22,7 +22,7 @@ jobs:
 
       - name: Extract BreadDesk project
         run: |
-          unzip BreadDesk_Android_Project_Phone_Build.zip -d /tmp/breaddesk
+          unzip BreadDesk_MultiUser_Supabase_Build.zip -d /tmp/breaddesk
           cp -a /tmp/breaddesk/BreadDesk_Android_Project/. .
 
       - name: Set up Gradle
