@@ -1,4 +1,3 @@
-
 name: Build BreadDesk APK
 
 on:
@@ -6,80 +5,106 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'BreadDesk_Team_Communication_Build.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
+      - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Check ZIP file
+      - name: Verify project ZIP
+        shell: bash
         run: |
-          echo "Checking for BreadDesk project..."
-          ls -lah
-          test -f "BreadDesk_MultiUser_Supabase_Build.zip" || {
-            echo "ERROR: BreadDesk_MultiUser_Supabase_Build.zip not found"
-            exit 1
-          }
-
-      - name: Extract Android project
-        run: |
-          mkdir -p /tmp/breaddesk
-          unzip -q BreadDesk_MultiUser_Supabase_Build.zip -d /tmp/breaddesk
-
-          GRADLE_FILE=$(find /tmp/breaddesk -type f -name gradlew | head -n 1)
-
-          if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: gradlew was not found inside the ZIP"
-            find /tmp/breaddesk -maxdepth 4 -type f | head -n 100
+          set -euo pipefail
+          ZIP_FILE="BreadDesk_Team_Communication_Build.zip"
+          if [[ ! -f "$ZIP_FILE" ]]; then
+            echo "ERROR: Expected $ZIP_FILE in the repository root."
+            echo "Files currently in repository root:"
+            ls -lah
             exit 1
           fi
+          unzip -t "$ZIP_FILE"
 
-          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+      - name: Extract Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/breaddesk-source"
+          unzip -q "BreadDesk_Team_Communication_Build.zip" -d "$RUNNER_TEMP/breaddesk-source"
+          SETTINGS_FILE="$(find "$RUNNER_TEMP/breaddesk-source" -type f -name settings.gradle -print -quit)"
+          if [[ -z "$SETTINGS_FILE" ]]; then
+            echo "ERROR: settings.gradle was not found inside the ZIP."
+            find "$RUNNER_TEMP/breaddesk-source" -maxdepth 5 -type f | head -100
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "Using Android project folder: $PROJECT_DIR"
           cp -a "$PROJECT_DIR"/. "$GITHUB_WORKSPACE"/
+          test -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
+          test -f app/src/main/assets/index.html
 
-          echo "Android project extracted successfully"
-          ls -lah
-
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
-        run: |
-          SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager | head -n 1)
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: Android SDK manager not found"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "ERROR: sdkmanager was not found in the Android SDK installation."
             exit 1
           fi
-
-          yes | "$SDKMANAGER" --licenses || true
-
-          "$SDKMANAGER" \
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Build BreadDesk
+      - name: Build debug APK
+        shell: bash
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+          set -euo pipefail
+          gradle --no-daemon --stacktrace clean assembleDebug
 
-      - name: Find APK
+      - name: Verify APK exists
+        shell: bash
         run: |
-          find . -type f -name "*.apk"
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [[ ! -s "$APK" ]]; then
+            echo "ERROR: APK was not created at $APK"
+            find app/build/outputs -maxdepth 6 -type f 2>/dev/null || true
+            exit 1
+          fi
+          ls -lh "$APK"
 
-      - name: Upload APK
+      - name: Upload BreadDesk APK
         uses: actions/upload-artifact@v4
         with:
           name: BreadDesk-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
