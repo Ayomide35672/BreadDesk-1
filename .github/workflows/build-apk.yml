@@ -60,29 +60,19 @@ jobs:
           rsync -a --exclude='.git' --exclude='.github' "$PROJECT_DIR"/ "$GITHUB_WORKSPACE"/
           test -f app/build.gradle
           test -f app/src/main/AndroidManifest.xml
+          
           test -f app/src/main/assets/index.html
 
-            - name: Set up Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
-            - name: Set up Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
-
-      - name: Accept Android licenses and install packages
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -f "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)"
-          fi
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          packages: 'platform-tools;platforms;android-35;build-tools;35.0.0'
 
       - name: Build debug APK
         shell: bash
@@ -103,3 +93,4 @@ jobs:
           name: BreadDesk-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
