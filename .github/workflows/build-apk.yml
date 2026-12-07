@@ -10,9 +10,29 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Extract BreadDesk project
+        run: |
+          if [ ! -f BreadDesk_Team_Communication_Build.zip ]; then
+            echo "ERROR: BreadDesk ZIP file not found!"
+            ls -la
+            exit 1
+          fi
+
+          unzip -q BreadDesk_Team_Communication_Build.zip -d /tmp/breaddesk
+
+          PROJECT_DIR="$(dirname "$(find /tmp/breaddesk -name settings.gradle -print -quit)")"
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: Android project folder not found!"
+            exit 1
+          fi
+
+          cp -a "$PROJECT_DIR"/. .
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -20,15 +40,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract BreadDesk project
-        run: |
-          unzip BreadDesk_MultiUser_Supabase_Fix.zip -d /tmp/breaddesk
-          cp -a /tmp/breaddesk/BreadDesk_Android_Project/. .
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build APK
+      - name: Build BreadDesk APK
         run: gradle assembleDebug
 
       - name: Upload APK
@@ -36,3 +51,5 @@ jobs:
         with:
           name: BreadDesk-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
