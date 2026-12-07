@@ -29,6 +29,7 @@ jobs:
           for candidate in \
             BreadDesk_Team_Communication_Build.zip \
             BreadDesk_MultiUser_Supabase_Build.zip \
+            BreadDesk_Team_Communication_Build-2.zip \
             BreadDesk_Android_Project_Phone_Build.zip; do
             if [ -f "$candidate" ]; then
               ZIP_FILE="$candidate"
